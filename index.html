@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#4a9a5a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>دایناسور سه‌بعدی</title>
+
+  <link rel="icon" type="image/svg+xml"
+        href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='80' fill='%234a9a5a'/%3E%3Ctext x='256' y='380' font-size='340' text-anchor='middle'%3E%F0%9F%A6%96%3C/text%3E%3C/svg%3E">
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; overflow: hidden; background: #000;
+      font-family: sans-serif; color: #fff;
+      user-select: none; -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: none;
+    }
+    canvas { display: block; width: 100vw; height: 100vh; }
+
+    #ui {
+      position: fixed; top: 10px; left: 10px; z-index: 10;
+      font-size: 18px; font-weight: bold;
+      text-shadow: 0 2px 6px #000;
+      background: rgba(0, 0, 0, .4);
+      padding: 6px 12px; border-radius: 10px;
+      line-height: 1.5;
+    }
+    #ui small { display: block; font-size: 12px; font-weight: normal; opacity: .9; }
+
+    #overlay {
+      position: fixed; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      flex-direction: column; gap: 14px;
+      background: rgba(0, 0, 0, .75);
+      z-index: 20;
+      padding: 20px;
+      text-align: center;
+    }
+    #overlay.hidden { display: none; }
+    #overlay h1 { font-size: 30px; margin: 0; text-shadow: 0 2px 8px #000; }
+    #overlay p { font-size: 16px; margin: 0; opacity: .9; }
+
+    button {
+      padding: 12px 28px; font-size: 16px; font-weight: bold;
+      border: 0; border-radius: 10px; cursor: pointer;
+      background: #4a9a5a; color: #fff;
+      outline: 3px solid transparent;
+    }
+    button:focus { outline-color: #fff; }
+    button:active { transform: scale(.96); }
+
+    #seasonToast {
+      position: fixed;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%) scale(0.8);
+      padding: 16px 32px;
+      background: rgba(0, 0, 0, .85);
+      color: #fff;
+      font-size: 22px;
+      font-weight: bold;
+      border-radius: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .3s, transform .3s;
+      z-index: 25;
+      white-space: nowrap;
+    }
+    #seasonToast.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    #hint {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 8px 16px;
+      background: rgba(0, 0, 0, .75);
+      color: #fff;
+      font-size: 13px;
+      border-radius: 20px;
+      opacity: 1;
+      transition: opacity 1s;
+      z-index: 15;
+      pointer-events: none;
+      text-align: center;
+      line-height: 1.8;
+    }
+    #hint.hidden { opacity: 0; }
+  </style>
+</head>
+<body>
+
+  <div id="ui">
+    امتیاز: <span id="score">0</span>
+    <small>
+      سطح: <span id="level">مبتدی</span> •
+      فصل: <span id="season">بهار</span> •
+      رکورد: <span id="highScore">0</span>
+    </small>
+  </div>
+
+  <div id="seasonToast"></div>
+
+  <div id="hint">
+    👆 لمسی: ← چپ • راست → • ↑ پرش • ↓ خم<br>
+    🎮 ریموت/کلید: ← → ↑ ↓
+  </div>
+
+  <div id="overlay" class="hidden">
+    <h1>بازی تمام شد</h1>
+    <p>امتیاز: <span id="finalScore">0</span> • 🏆 رکورد: <span id="finalHighScore">0</span></p>
+    <button id="restart">شروع دوباره</button>
+  </div>
+
+  <script>
+    (function () {
+      const iconSvg =
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'>" +
+        "<rect width='512' height='512' rx='80' fill='#4a9a5a'/>" +
+        "<text x='256' y='380' font-size='340' text-anchor='middle'>🦖</text></svg>";
+      const iconDataUri = "data:image/svg+xml," + encodeURIComponent(iconSvg);
+      const baseUrl = location.origin + location.pathname.replace(/[^/]*$/, "");
+      const manifest = {
+        name: "دایناسور سه‌بعدی",
+        short_name: "دایناسور ۳D",
+        start_url: baseUrl,
+        scope: baseUrl,
+        display: "standalone",
+        orientation: "any",
+        background_color: "#000000",
+        theme_color: "#4a9a5a",
+        lang: "fa",
+        dir: "rtl",
+        icons: [
+          { src: iconDataUri, sizes: "192x192", type: "image/svg+xml", purpose: "any" },
+          { src: iconDataUri, sizes: "512x512", type: "image/svg+xml", purpose: "any" }
+        ]
+      };
+      const manifestUri = "data:application/manifest+json," + encodeURIComponent(JSON.stringify(manifest));
+      const link = document.createElement("link");
+      link.rel = "manifest";
+      link.href = manifestUri;
+      document.head.appendChild(link);
+
+      if ("serviceWorker" in navigator && location.protocol !== 'file:') {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("./sw.js").catch(err => console.warn("SW:", err));
+        });
+      }
+    })();
+  </script>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
